@@ -26,14 +26,14 @@ static TextLayer *s_p2_label_layer;  // "P2" or "P2: Serve"
 #define MID_Y 84
 
 // AppMessage keys (must match package.json messageKeys)
-#define KEY_ACTION   0
+#define KEY_ACTION 0
 #define KEY_SCORE_P1 1
 #define KEY_SCORE_P2 2
 #define KEY_GAMES_P1 3
 #define KEY_GAMES_P2 4
-#define KEY_SETS_P1  5
-#define KEY_SETS_P2  6
-#define KEY_SERVER   7
+#define KEY_SETS_P1 5
+#define KEY_SETS_P2 6
+#define KEY_SERVER 7
 
 // ── AppMessage: send action to phone ──
 
@@ -59,32 +59,42 @@ static int s_remote_games_p2 = 0;
 static int s_remote_sets_p1 = 0;
 static int s_remote_sets_p2 = 0;
 
+// Forward declarations
+static void update_remote_display(void);
+static void update_display(void);
+
 // Convert point int back to tennis string
-static const char* point_int_to_string(int p) {
+static const char *point_int_to_string(int p) {
   switch (p) {
-    case 0:  return "0";
-    case 15: return "15";
-    case 30: return "30";
-    case 40: return "40";
-    case 50: return "Ad";
-    default: {
-      static char buf[8];
-      snprintf(buf, sizeof(buf), "%d", p);
-      return buf;
-    }
+  case 0:
+    return "0";
+  case 15:
+    return "15";
+  case 30:
+    return "30";
+  case 40:
+    return "40";
+  case 50:
+    return "Ad";
+  default: {
+    static char buf[8];
+    snprintf(buf, sizeof(buf), "%d", p);
+    return buf;
+  }
   }
 }
 
 // Handle score sync from phone (via JS companion)
 static void inbox_received_handler(DictionaryIterator *iter, void *context) {
-  if (!s_remote_mode) return;
+  if (!s_remote_mode)
+    return;
 
   Tuple *score_p1 = dict_find(iter, KEY_SCORE_P1);
   Tuple *score_p2 = dict_find(iter, KEY_SCORE_P2);
   Tuple *games_p1 = dict_find(iter, KEY_GAMES_P1);
   Tuple *games_p2 = dict_find(iter, KEY_GAMES_P2);
-  Tuple *sets_p1  = dict_find(iter, KEY_SETS_P1);
-  Tuple *sets_p2  = dict_find(iter, KEY_SETS_P2);
+  Tuple *sets_p1 = dict_find(iter, KEY_SETS_P1);
+  Tuple *sets_p2 = dict_find(iter, KEY_SETS_P2);
 
   if (score_p1) {
     snprintf(s_remote_p1_score, sizeof(s_remote_p1_score), "%s",
@@ -94,10 +104,14 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     snprintf(s_remote_p2_score, sizeof(s_remote_p2_score), "%s",
              point_int_to_string((int)score_p2->value->int32));
   }
-  if (games_p1) s_remote_games_p1 = (int)games_p1->value->int32;
-  if (games_p2) s_remote_games_p2 = (int)games_p2->value->int32;
-  if (sets_p1)  s_remote_sets_p1 = (int)sets_p1->value->int32;
-  if (sets_p2)  s_remote_sets_p2 = (int)sets_p2->value->int32;
+  if (games_p1)
+    s_remote_games_p1 = (int)games_p1->value->int32;
+  if (games_p2)
+    s_remote_games_p2 = (int)games_p2->value->int32;
+  if (sets_p1)
+    s_remote_sets_p1 = (int)sets_p1->value->int32;
+  if (sets_p2)
+    s_remote_sets_p2 = (int)sets_p2->value->int32;
 
   // Update display with remote data
   update_remote_display();
@@ -164,10 +178,10 @@ static void update_remote_display(void) {
   text_layer_set_text(s_p2_score_layer, s_remote_p2_score);
 
   // Games/Sets
-  snprintf(p1_games_buf, sizeof(p1_games_buf), "S:%d  G:%d",
-           s_remote_sets_p1, s_remote_games_p1);
-  snprintf(p2_games_buf, sizeof(p2_games_buf), "S:%d  G:%d",
-           s_remote_sets_p2, s_remote_games_p2);
+  snprintf(p1_games_buf, sizeof(p1_games_buf), "S:%d  G:%d", s_remote_sets_p1,
+           s_remote_games_p1);
+  snprintf(p2_games_buf, sizeof(p2_games_buf), "S:%d  G:%d", s_remote_sets_p2,
+           s_remote_games_p2);
   text_layer_set_text(s_p1_games_layer, p1_games_buf);
   text_layer_set_text(s_p2_games_layer, p2_games_buf);
 
