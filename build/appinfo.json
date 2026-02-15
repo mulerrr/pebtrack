@@ -1,0 +1,25 @@
+{
+    "displayName": "PebTrack",
+    "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": [
+        "aplite",
+        "basalt",
+        "chalk"
+    ],
+    "watchapp": {
+        "watchface": false
+    },
+    "resources": {
+        "media": []
+    },
+    "name": "PebTrack",
+    "shortName": "PebTrack",
+    "longName": "PebTrack",
+    "versionLabel": "1.0",
+    "companyName": "AntiGravity",
+    "messageKeys": {},
+    "appKeys": {},
+    "capabilities": []
+}
