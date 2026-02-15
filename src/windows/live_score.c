@@ -6,6 +6,9 @@
 static Window *s_window;
 static MatchState *s_match_state;
 
+// Remote mode flag
+static bool s_remote_mode = false;
+
 // Background canvas
 static Layer *s_canvas_layer;
 
@@ -21,6 +24,88 @@ static TextLayer *s_p2_label_layer;  // "P2" or "P2: Serve"
 
 // Layout: screen is 144x168 on basalt
 #define MID_Y 84
+
+// AppMessage keys (must match package.json messageKeys)
+#define KEY_ACTION   0
+#define KEY_SCORE_P1 1
+#define KEY_SCORE_P2 2
+#define KEY_GAMES_P1 3
+#define KEY_GAMES_P2 4
+#define KEY_SETS_P1  5
+#define KEY_SETS_P2  6
+#define KEY_SERVER   7
+
+// ── AppMessage: send action to phone ──
+
+static void send_action(uint8_t action) {
+  DictionaryIterator *iter;
+  AppMessageResult result = app_message_outbox_begin(&iter);
+  if (result != APP_MSG_OK) {
+    APP_LOG(APP_LOG_LEVEL_ERROR, "Outbox begin failed: %d", (int)result);
+    return;
+  }
+  dict_write_uint8(iter, KEY_ACTION, action);
+  result = app_message_outbox_send();
+  if (result != APP_MSG_OK) {
+    APP_LOG(APP_LOG_LEVEL_ERROR, "Outbox send failed: %d", (int)result);
+  }
+}
+
+// Remote score display buffers
+static char s_remote_p1_score[8] = "0";
+static char s_remote_p2_score[8] = "0";
+static int s_remote_games_p1 = 0;
+static int s_remote_games_p2 = 0;
+static int s_remote_sets_p1 = 0;
+static int s_remote_sets_p2 = 0;
+
+// Convert point int back to tennis string
+static const char* point_int_to_string(int p) {
+  switch (p) {
+    case 0:  return "0";
+    case 15: return "15";
+    case 30: return "30";
+    case 40: return "40";
+    case 50: return "Ad";
+    default: {
+      static char buf[8];
+      snprintf(buf, sizeof(buf), "%d", p);
+      return buf;
+    }
+  }
+}
+
+// Handle score sync from phone (via JS companion)
+static void inbox_received_handler(DictionaryIterator *iter, void *context) {
+  if (!s_remote_mode) return;
+
+  Tuple *score_p1 = dict_find(iter, KEY_SCORE_P1);
+  Tuple *score_p2 = dict_find(iter, KEY_SCORE_P2);
+  Tuple *games_p1 = dict_find(iter, KEY_GAMES_P1);
+  Tuple *games_p2 = dict_find(iter, KEY_GAMES_P2);
+  Tuple *sets_p1  = dict_find(iter, KEY_SETS_P1);
+  Tuple *sets_p2  = dict_find(iter, KEY_SETS_P2);
+
+  if (score_p1) {
+    snprintf(s_remote_p1_score, sizeof(s_remote_p1_score), "%s",
+             point_int_to_string((int)score_p1->value->int32));
+  }
+  if (score_p2) {
+    snprintf(s_remote_p2_score, sizeof(s_remote_p2_score), "%s",
+             point_int_to_string((int)score_p2->value->int32));
+  }
+  if (games_p1) s_remote_games_p1 = (int)games_p1->value->int32;
+  if (games_p2) s_remote_games_p2 = (int)games_p2->value->int32;
+  if (sets_p1)  s_remote_sets_p1 = (int)sets_p1->value->int32;
+  if (sets_p2)  s_remote_sets_p2 = (int)sets_p2->value->int32;
+
+  // Update display with remote data
+  update_remote_display();
+}
+
+static void inbox_dropped_handler(AppMessageResult reason, void *context) {
+  APP_LOG(APP_LOG_LEVEL_ERROR, "Message dropped: %d", (int)reason);
+}
 
 // ── Background drawing ──
 
@@ -57,7 +142,39 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
   update_clock();
 }
 
-// ── Display update ──
+// ── Remote display update (score synced from AceTrack) ──
+
+static void update_remote_display(void) {
+  static char set_buf[16];
+  static char p1_label_buf[16];
+  static char p2_label_buf[16];
+  static char p1_games_buf[24];
+  static char p2_games_buf[24];
+
+  snprintf(set_buf, sizeof(set_buf), "REMOTE");
+  text_layer_set_text(s_set_label_layer, set_buf);
+
+  snprintf(p1_label_buf, sizeof(p1_label_buf), "P1");
+  snprintf(p2_label_buf, sizeof(p2_label_buf), "P2");
+  text_layer_set_text(s_p1_label_layer, p1_label_buf);
+  text_layer_set_text(s_p2_label_layer, p2_label_buf);
+
+  // Point scores
+  text_layer_set_text(s_p1_score_layer, s_remote_p1_score);
+  text_layer_set_text(s_p2_score_layer, s_remote_p2_score);
+
+  // Games/Sets
+  snprintf(p1_games_buf, sizeof(p1_games_buf), "S:%d  G:%d",
+           s_remote_sets_p1, s_remote_games_p1);
+  snprintf(p2_games_buf, sizeof(p2_games_buf), "S:%d  G:%d",
+           s_remote_sets_p2, s_remote_games_p2);
+  text_layer_set_text(s_p1_games_layer, p1_games_buf);
+  text_layer_set_text(s_p2_games_layer, p2_games_buf);
+
+  update_clock();
+}
+
+// ── Local display update ──
 
 static void update_display(void) {
   static char set_buf[16];
@@ -108,6 +225,13 @@ static void update_display(void) {
 // ── Button Handlers ──
 
 static void up_click_handler(ClickRecognizerRef recognizer, void *context) {
+  if (s_remote_mode) {
+    // Remote mode: send P1 point to AceTrack
+    send_action(0);
+    vibes_short_pulse();
+    return;
+  }
+
   bool match_over = tennis_add_point(s_match_state, 0);
   storage_save_match(s_match_state);
   vibes_short_pulse();
@@ -120,6 +244,13 @@ static void up_click_handler(ClickRecognizerRef recognizer, void *context) {
 }
 
 static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
+  if (s_remote_mode) {
+    // Remote mode: send P2 point to AceTrack
+    send_action(1);
+    vibes_short_pulse();
+    return;
+  }
+
   bool match_over = tennis_add_point(s_match_state, 1);
   storage_save_match(s_match_state);
   vibes_short_pulse();
@@ -132,11 +263,20 @@ static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
 }
 
 static void select_click_handler(ClickRecognizerRef recognizer, void *context) {
+  if (s_remote_mode) {
+    // Remote mode: send Undo to AceTrack
+    send_action(2);
+    vibes_short_pulse();
+    return;
+  }
+
   action_menu_window_push(s_match_state);
 }
 
 static void back_click_handler(ClickRecognizerRef recognizer, void *context) {
-  storage_save_match(s_match_state);
+  if (!s_remote_mode) {
+    storage_save_match(s_match_state);
+  }
   window_stack_pop(true);
 }
 
@@ -161,7 +301,13 @@ static TextLayer *create_text_layer(GRect frame, GFont font,
 
 // ── Window lifecycle ──
 
-static void window_appear(Window *window) { update_display(); }
+static void window_appear(Window *window) {
+  if (s_remote_mode) {
+    update_remote_display();
+  } else {
+    update_display();
+  }
+}
 
 static void window_load(Window *window) {
   Layer *window_layer = window_get_root_layer(window);
@@ -175,7 +321,7 @@ static void window_load(Window *window) {
 
   // -- P1 Section (top half: y=0 to MID_Y) --
 
-  // "Set 1" top-left
+  // "Set 1" or "REMOTE" top-left
   s_set_label_layer = create_text_layer(
       GRect(4, 0, w / 2, 18), fonts_get_system_font(FONT_KEY_GOTHIC_14),
       GTextAlignmentLeft);
@@ -230,7 +376,15 @@ static void window_load(Window *window) {
   // Setup click config and clock
   window_set_click_config_provider(window, click_config_provider);
   tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
-  update_display();
+
+  // Register AppMessage handlers for remote mode
+  if (s_remote_mode) {
+    app_message_register_inbox_received(inbox_received_handler);
+    app_message_register_inbox_dropped(inbox_dropped_handler);
+    update_remote_display();
+  } else {
+    update_display();
+  }
 }
 
 static void window_unload(Window *window) {
@@ -248,6 +402,28 @@ static void window_unload(Window *window) {
 
 void live_score_window_push(MatchState *state) {
   s_match_state = state;
+  s_remote_mode = false;
+
+  s_window = window_create();
+  window_set_window_handlers(s_window, (WindowHandlers){
+                                           .load = window_load,
+                                           .unload = window_unload,
+                                           .appear = window_appear,
+                                       });
+  window_stack_push(s_window, true);
+}
+
+void live_score_window_push_remote(void) {
+  s_match_state = NULL;
+  s_remote_mode = true;
+
+  // Reset remote score display
+  snprintf(s_remote_p1_score, sizeof(s_remote_p1_score), "0");
+  snprintf(s_remote_p2_score, sizeof(s_remote_p2_score), "0");
+  s_remote_games_p1 = 0;
+  s_remote_games_p2 = 0;
+  s_remote_sets_p1 = 0;
+  s_remote_sets_p2 = 0;
 
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers){

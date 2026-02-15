@@ -6,7 +6,7 @@
 
 static Window *s_window;
 static SimpleMenuLayer *s_menu_layer;
-static SimpleMenuItem s_menu_items[2];
+static SimpleMenuItem s_menu_items[3];
 static SimpleMenuSection s_menu_section;
 static int s_num_items;
 
@@ -21,6 +21,10 @@ static void resume_match_callback(int index, void *context) {
   if (storage_load_match(&s_match_state)) {
     live_score_window_push(&s_match_state);
   }
+}
+
+static void remote_mode_callback(int index, void *context) {
+  live_score_window_push_remote();
 }
 
 static void rebuild_menu(Window *window) {
@@ -49,6 +53,12 @@ static void rebuild_menu(Window *window) {
         .callback = resume_match_callback,
     };
   }
+
+  s_menu_items[s_num_items++] = (SimpleMenuItem){
+      .title = "Remote Mode",
+      .subtitle = "Score via AceTrack app",
+      .callback = remote_mode_callback,
+  };
 
   s_menu_section = (SimpleMenuSection){
       .title = "PebTrack",
