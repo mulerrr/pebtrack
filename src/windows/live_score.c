@@ -34,6 +34,8 @@ static TextLayer *s_p2_label_layer;  // "P2" or "P2: Serve"
 #define KEY_SETS_P1 5
 #define KEY_SETS_P2 6
 #define KEY_SERVER 7
+#define KEY_PLAYER1_NAME 8
+#define KEY_PLAYER2_NAME 9
 
 // ── AppMessage: send action to phone ──
 
@@ -58,6 +60,9 @@ static int s_remote_games_p1 = 0;
 static int s_remote_games_p2 = 0;
 static int s_remote_sets_p1 = 0;
 static int s_remote_sets_p2 = 0;
+static int s_remote_server = 0; // 0=P1, 1=P2
+static char s_remote_p1_name[16] = "P1";
+static char s_remote_p2_name[16] = "P2";
 
 // Forward declarations
 static void update_remote_display(void);
@@ -113,6 +118,20 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   if (sets_p2)
     s_remote_sets_p2 = (int)sets_p2->value->int32;
 
+  Tuple *server = dict_find(iter, KEY_SERVER);
+  Tuple *p1_name = dict_find(iter, KEY_PLAYER1_NAME);
+  Tuple *p2_name = dict_find(iter, KEY_PLAYER2_NAME);
+
+  if (server)
+    s_remote_server = (int)server->value->int32;
+
+  if (p1_name)
+    snprintf(s_remote_p1_name, sizeof(s_remote_p1_name), "%s",
+             p1_name->value->cstring);
+  if (p2_name)
+    snprintf(s_remote_p2_name, sizeof(s_remote_p2_name), "%s",
+             p2_name->value->cstring);
+
   // Update display with remote data
   update_remote_display();
 }
@@ -160,16 +179,23 @@ static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
 
 static void update_remote_display(void) {
   static char set_buf[16];
-  static char p1_label_buf[16];
-  static char p2_label_buf[16];
+  static char p1_label_buf[32];
+  static char p2_label_buf[32];
   static char p1_games_buf[24];
   static char p2_games_buf[24];
 
   snprintf(set_buf, sizeof(set_buf), "REMOTE");
   text_layer_set_text(s_set_label_layer, set_buf);
 
-  snprintf(p1_label_buf, sizeof(p1_label_buf), "P1");
-  snprintf(p2_label_buf, sizeof(p2_label_buf), "P2");
+  // Server Indicator
+  if (s_remote_server == 0) {
+    snprintf(p1_label_buf, sizeof(p1_label_buf), "%s: Serve", s_remote_p1_name);
+    snprintf(p2_label_buf, sizeof(p2_label_buf), "%s", s_remote_p2_name);
+  } else {
+    snprintf(p1_label_buf, sizeof(p1_label_buf), "%s", s_remote_p1_name);
+    snprintf(p2_label_buf, sizeof(p2_label_buf), "%s: Serve", s_remote_p2_name);
+  }
+
   text_layer_set_text(s_p1_label_layer, p1_label_buf);
   text_layer_set_text(s_p2_label_layer, p2_label_buf);
 

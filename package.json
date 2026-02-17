@@ -11,7 +11,7 @@
     "displayName": "PebTrack",
     "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
     "sdkVersion": "3",
-    "enableMultiJS": true,
+    "enableMultiJS": false,
     "targetPlatforms": [
       "aplite",
       "basalt",
@@ -28,7 +28,9 @@
       "GAMES_P2": 4,
       "SETS_P1": 5,
       "SETS_P2": 6,
-      "SERVER": 7
+      "SERVER": 7,
+      "PLAYER1_NAME": 8,
+      "PLAYER2_NAME": 9
     },
     "resources": {
       "media": []
